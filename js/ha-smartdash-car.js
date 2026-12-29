@@ -26,6 +26,13 @@
   const SMART_ROLES = { charge_status: "sensor._charge_status", next_charge_start: "sensor._next_charge_start",
     next_charge_end: "sensor._next_charge_end", planned_cost: "sensor._planned_charge_cost" };
   const SMART_LABELS = { smart: "Billigst", fixed: "Fast tid", price_cap: "Prisloft", now: "Lad nu", off: "Pause", manual: "Manuel" };
+  // EV Ledger 2.x renamed two of the choices. It is recognised the same way as in EV Ledger's own card.
+  function isV2(ids) {
+    const version = stateOf(ids?.charge_status)?.attributes?.server_version
+      || stateOf("update.ev_ledger_server_ev_ledger_server_docker")?.attributes?.installed_version || "";
+    return String(version).startsWith("2.");
+  }
+  const smartLabel = (key, v2) => (v2 && { smart: "Smart", off: "Stop" }[key]) || SMART_LABELS[key];
   // The buttons: the default plan (what runs when the cable goes in, and what other plans return to), Charge now and Pause.
   function smartModes(defaultMode) {
     const base = SMART_LABELS[defaultMode] ? defaultMode : "smart";
@@ -35,7 +42,13 @@
     plan_only: "Kun plan", manual: "Manuel", disconnected: "Ikke tilsluttet", other_car: "Anden bil i laderen",
     unknown: "Ukendt", charging: "Lader", stopped_externally: "Stoppet af bil/app", not_responding: "Laderen svarer ikke",
     paused: "På pause", starting: "Starter", done: "Mål nået", waiting: "Venter på billig strøm",
-    awaiting_confirmation: "Venter på bekræftelse"
+    awaiting_confirmation: "Venter på bekræftelse",
+    // EV Ledger 2.x
+    idle: "Ingen plan", not_plugged: "Ikke sat til", waiting_cheap: "Venter på billig strøm", target_reached: "Færdig",
+    charging_now: "Lader nu", scheduled_charging: "Lader nu", user_started: "Lader nu", deadline_guard: "Lader nu",
+    cheap_price_override: "Lader nu", emergency_min_soc: "Lader nu (lavt batteri)", solar_charging: "Lader på solstrøm",
+    waiting_solar: "Venter på solstrøm", waiting_cheap_or_solar: "Venter på sol eller billig strøm",
+    fuse_overload_protection: "Venter på strøm i huset"
   };
   let smartArmed = null;
   let smartArmTimer = null;
@@ -71,20 +84,22 @@
     if (!ids || !stateOf(ids.mode)) return "";
     const mode = stateOf(ids.mode)?.state;
     const statusKey = stateOf(ids.charge_status)?.state;
+    const statusText = stateOf(ids.charge_status)?.attributes?.status_text;
+    const v2 = isV2(ids);
     const start = clock(stateOf(ids.next_charge_start)?.state);
     const end = clock(stateOf(ids.next_charge_end)?.state);
     const cost = Number(stateOf(ids.planned_cost)?.state);
     const unit = stateOf(ids.planned_cost)?.attributes?.unit_of_measurement || "kr";
-    const plan = start && end ? `${start}–${end}${Number.isFinite(cost) ? ` · ${cost.toFixed(2).replace(".", ",")} ${escapeHtml(unit)}` : ""}` : "Ingen planlagt opladning";
+    const plan = start && end ? `${start}–${end}${Number.isFinite(cost) ? ` · ${cost.toFixed(2).replace(".", ",")} ${escapeHtml(unit)}` : ""}` : escapeHtml(statusText || "Ingen planlagt opladning");
     const defaultMode = stateOf(ids.mode)?.attributes?.default_mode;
     const buttons = smartModes(defaultMode).map((key) => {
       const armed = smartArmed === key;
       const isDefault = key === defaultMode;
-      return `<button type="button" class="beast-security-action-btn${mode === key ? " is-active" : ""}${armed ? " is-armed" : ""}${isDefault ? " is-default" : ""}" data-car-mode="${key}" aria-pressed="${mode === key}"${isDefault ? ' title="Standardplan"' : ""}>${armed ? "Tryk igen" : SMART_LABELS[key]}</button>`;
+      return `<button type="button" class="beast-security-action-btn${mode === key ? " is-active" : ""}${armed ? " is-armed" : ""}${isDefault ? " is-default" : ""}" data-car-mode="${key}" aria-pressed="${mode === key}"${isDefault ? ' title="Standardplan"' : ""}>${armed ? "Tryk igen" : smartLabel(key, v2)}</button>`;
     }).join("");
     const temporary = SMART_LABELS[defaultMode] && mode && mode !== defaultMode && mode !== "manual";
     const defaultLine = SMART_LABELS[defaultMode]
-      ? `<div class="beast-car-smart-default"><span>Standardplan</span><strong>${SMART_LABELS[defaultMode]}</strong>${temporary ? `<span>tilbage hertil efter</span><strong>${SMART_LABELS[mode] || escapeHtml(mode)}</strong>` : ""}</div>`
+      ? `<div class="beast-car-smart-default"><span>Standardplan</span><strong>${smartLabel(defaultMode, v2)}</strong>${temporary ? `<span>tilbage hertil efter</span><strong>${smartLabel(mode, v2) || escapeHtml(mode)}</strong>` : ""}</div>`
       : "";
     return `
       <div class="beast-car-smart">
@@ -98,7 +113,10 @@
 
   // Changing the plan can start or stop charging, so it takes a second tap within 4 seconds.
   function chooseMode(mode, ids) {
-    if (!ids || stateOf(ids.mode)?.state === mode) return;
+    if (!ids) return;
+    // With EV Ledger 2.x a stop leaves the select unchanged, so Smart and Charge now can be sent again to lift it.
+    const lift = (mode === "smart" || mode === "now") && stateOf(ids.charge_status)?.state === "paused" && isV2(ids);
+    if (stateOf(ids.mode)?.state === mode && !lift) return;
     if (smartArmed !== mode) {
       smartArmed = mode;
       window.clearTimeout(smartArmTimer);

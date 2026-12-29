@@ -1,3 +1,7 @@
+## 0.8.109
+
+- Bilfeltet viser statuskoderne fra EV Ledger 2.x på dansk, knapperne hedder Smart og Stop med 2.x, og et stop kan ophæves med Smart eller Lad nu. HCH5-kortet er opdateret.
+
 ## 0.8.108
 
 - Vedligeholdelse: test af opdatering efter flytning af repo. Ingen funktionsændringer.

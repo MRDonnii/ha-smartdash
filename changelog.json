@@ -1,5 +1,16 @@
 [
   {
+    "version": "20261229-1",
+    "tag": "v0.8.109",
+    "date": "2026-12-29",
+    "changes": [
+      {
+        "da": "Bilfeltet viser statuskoderne fra EV Ledger 2.x på dansk, knapperne hedder Smart og Stop med 2.x, og et stop kan ophæves med Smart eller Lad nu. HCH5-kortet er opdateret.",
+        "en": "The car panel shows EV Ledger 2.x status codes in Danish, the buttons are called Smart and Stop with 2.x, and a stop can be lifted with Smart or Charge now. The HCH5 card is updated."
+      }
+    ]
+  },
+  {
     "version": "20261122-3",
     "tag": "v0.8.108",
     "date": "2026-11-22",
